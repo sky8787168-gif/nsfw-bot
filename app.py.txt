@@ -1,0 +1,67 @@
+import feedparser
+import time
+import yt_dlp
+from telegram import Bot
+from datetime import datetime, timezone
+from flask import Flask
+import threading
+
+app = Flask(__name__)
+
+# 你的Bot和頻道資訊
+BOT_TOKEN = '7937174085:AAG95Q6aoyfNewiFALvba1kAZufGOUYHh2I'
+CHAT_ID = '-1003193168796'
+
+# RSS來源
+RSS_FEEDS = [
+    'https://www.eporner.com/api/v2/feeds/latest/',
+    'https://www.heavy-r.com/index.php?page=rss',
+    'http://www.kinkypeepz.com/rssfeed.php?cat=amateur'
+]
+
+# 過濾關鍵字（SM, 亞洲, 日本, 俄羅斯, 烏克蘭, 捷克）
+FILTER_KEYWORDS = {'SM', 'BDSM', 'Asian', 'Japanese', 'Russia', 'Ukraine', 'Czech'}
+
+bot = Bot(token=BOT_TOKEN)
+last_published = {}
+
+def download_and_post(video_url, title):
+    try:
+        if any(keyword.upper() in title.upper() for keyword in FILTER_KEYWORDS):
+            ydl_opts = {'format': 'best[height<=720]', 'outtmpl': 'video.%(ext)s'}
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                ydl.download([video_url])
+            with open('video.mp4', 'rb') as video:
+                bot.send_video(chat_id=CHAT_ID, video=video, caption=f"🔥 {title}\n💦 空中禁忌花園")
+            print(f"上傳成功: {title}")
+    except Exception as e:
+        print(f"失敗: {e}")
+
+def background_task():
+    while True:
+        for feed_url in RSS_FEEDS:
+            try:
+                feed = feedparser.parse(feed_url)
+                if feed.bozo:
+                    print(f"RSS錯誤 {feed_url}: {feed.bozo_exception}")
+                    continue
+                for entry in feed.entries:
+                    pub_time = datetime(*entry.published_parsed[:6], tzinfo=timezone.utc) if 'published_parsed' in entry else None
+                    if pub_time and (feed_url not in last_published or pub_time > last_published[feed_url]):
+                        title = entry.title
+                        video_url = entry.link
+                        download_and_post(video_url, title)
+                        last_published[feed_url] = pub_time
+            except Exception as e:
+                print(f"RSS處理錯誤 {feed_url}: {e}")
+        time.sleep(1800)  # 30分鐘檢查一次
+
+# 啟動背景任務
+threading.Thread(target=background_task, daemon=True).start()
+
+@app.route('/')
+def home():
+    return "NSFW Bot 運行中！"
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=8080)

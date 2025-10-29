@@ -1,0 +1,4 @@
+feedparser
+yt-dlp
+python-telegram-bot
+flask
